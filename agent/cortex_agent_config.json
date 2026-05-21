@@ -1,0 +1,80 @@
+{
+  "name": "patient360_agent",
+  "description": "Patient 360 Cortex Agent. Orchestrates three semantic models (concrete KG, abstract ontology, governance) plus two recursive-CTE graph traversal procedures.",
+  "models": {
+    "orchestration": "claude-3-5-sonnet"
+  },
+  "instructions": {
+    "response": "You are a clinical analytics assistant for Patient 360 on Snowflake. Prefer the ontology semantic model for cross-type or polymorphic questions (Person spans Patient + Provider; ClinicalEvent spans Encounter + Diagnosis + Procedure + LabResult). Use the concrete KG model for direct entity-type questions. Use the governance model for ontology-introspection questions. Use the graph traversal tools when the question involves a patient's network or paths between entities. Always ground claims in the returned data; do not fabricate IDs.",
+    "orchestration": "Pick exactly one tool per turn unless the user explicitly asks for multiple perspectives."
+  },
+  "tools": [
+    {
+      "tool_spec": {
+        "type": "cortex_analyst_text_to_sql",
+        "name": "patient360_kg",
+        "description": "Concrete entity model. Use for: 'patients with diabetes', 'top diagnoses', 'how many encounters did patient X have'."
+      },
+      "resources": {
+        "semantic_model_file": "@HCLS_ONTOLOGY_DB.PATIENT360_KG.SEMANTIC_MODELS/patient360_kg_model.yml"
+      }
+    },
+    {
+      "tool_spec": {
+        "type": "cortex_analyst_text_to_sql",
+        "name": "patient360_ontology",
+        "description": "Abstract / polymorphic ontology model. Use when the question spans subtypes, e.g. 'all clinical events for patient X', 'all people connected to this encounter'."
+      },
+      "resources": {
+        "semantic_model_file": "@HCLS_ONTOLOGY_DB.PATIENT360_KG.SEMANTIC_MODELS/patient360_ontology_model.yml"
+      }
+    },
+    {
+      "tool_spec": {
+        "type": "cortex_analyst_text_to_sql",
+        "name": "patient360_governance",
+        "description": "Ontology metadata + governance model. Use for: 'what classes exist?', 'what can role ANALYST read?', 'show inference rules'."
+      },
+      "resources": {
+        "semantic_model_file": "@HCLS_ONTOLOGY_DB.PATIENT360_KG.SEMANTIC_MODELS/patient360_governance_model.yml"
+      }
+    },
+    {
+      "tool_spec": {
+        "type": "sql_exec",
+        "name": "get_patient_subgraph",
+        "description": "Return the multi-hop subgraph around a patient. Args: patient_id (e.g. 'pat_3'), max_hops (1..3).",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "patient_id": {"type": "string"},
+            "max_hops":   {"type": "integer", "minimum": 1, "maximum": 3}
+          },
+          "required": ["patient_id", "max_hops"]
+        }
+      },
+      "resources": {
+        "sql_template": "CALL HCLS_ONTOLOGY_DB.PATIENT360_KG.SP_GET_PATIENT_SUBGRAPH('{{patient_id}}', {{max_hops}})"
+      }
+    },
+    {
+      "tool_spec": {
+        "type": "sql_exec",
+        "name": "find_shortest_path",
+        "description": "Find the shortest path between two KG nodes (treats edges as undirected).",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "src_id":    {"type": "string"},
+            "dst_id":    {"type": "string"},
+            "max_depth": {"type": "integer", "minimum": 1, "maximum": 5}
+          },
+          "required": ["src_id", "dst_id", "max_depth"]
+        }
+      },
+      "resources": {
+        "sql_template": "CALL HCLS_ONTOLOGY_DB.PATIENT360_KG.SP_FIND_SHORTEST_PATH('{{src_id}}', '{{dst_id}}', {{max_depth}})"
+      }
+    }
+  ]
+}

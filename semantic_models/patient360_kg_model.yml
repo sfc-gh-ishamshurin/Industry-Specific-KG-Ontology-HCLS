@@ -1,0 +1,327 @@
+name: patient360_kg_model
+description: |
+  Concrete Patient 360 knowledge graph model. Uses the per-entity views
+  (V_PATIENT, V_PROVIDER, V_ENCOUNTER, ...) and per-relationship views
+  (V_HAS_ENCOUNTER, V_DIAGNOSED_WITH, ...) over KG_NODE / KG_EDGE.
+  Optimized for direct queries on a specific entity type.
+
+tables:
+  - name: patients
+    description: Patients in the cohort.
+    base_table:
+      database: HCLS_ONTOLOGY_DB
+      schema: PATIENT360_KG
+      table: V_PATIENT
+    primary_key:
+      columns: [NODE_ID]
+    dimensions:
+      - name: patient_id
+        expr: NODE_ID
+        data_type: STRING
+        synonyms: [patient, patient_node, patient identifier]
+        description: Patient node identifier.
+      - name: name
+        expr: NAME
+        data_type: STRING
+      - name: mrn
+        expr: MRN
+        data_type: STRING
+        synonyms: [medical record number]
+      - name: sex
+        expr: SEX
+        data_type: STRING
+      - name: race
+        expr: RACE
+        data_type: STRING
+      - name: ethnicity
+        expr: ETHNICITY
+        data_type: STRING
+      - name: zipcode
+        expr: ZIPCODE
+        data_type: STRING
+    time_dimensions:
+      - name: date_of_birth
+        expr: DATE_OF_BIRTH
+        data_type: DATE
+    facts:
+      - name: age
+        expr: AGE
+        data_type: NUMBER
+        description: Current age in years.
+    measures:
+      - name: patient_count
+        expr: COUNT(DISTINCT NODE_ID)
+        data_type: NUMBER
+        synonyms: [number of patients]
+      - name: avg_age
+        expr: AVG(AGE)
+        data_type: NUMBER
+
+  - name: providers
+    description: Clinicians and care providers.
+    base_table:
+      database: HCLS_ONTOLOGY_DB
+      schema: PATIENT360_KG
+      table: V_PROVIDER
+    primary_key:
+      columns: [NODE_ID]
+    dimensions:
+      - name: provider_id
+        expr: NODE_ID
+        data_type: STRING
+      - name: name
+        expr: NAME
+        data_type: STRING
+      - name: specialty
+        expr: SPECIALTY
+        data_type: STRING
+      - name: role
+        expr: ROLE
+        data_type: STRING
+    measures:
+      - name: provider_count
+        expr: COUNT(DISTINCT NODE_ID)
+        data_type: NUMBER
+
+  - name: encounters
+    description: Clinical encounters.
+    base_table:
+      database: HCLS_ONTOLOGY_DB
+      schema: PATIENT360_KG
+      table: V_ENCOUNTER
+    primary_key:
+      columns: [NODE_ID]
+    dimensions:
+      - name: encounter_id
+        expr: NODE_ID
+        data_type: STRING
+      - name: encounter_type
+        expr: ENCOUNTER_TYPE
+        data_type: STRING
+        synonyms: [type, visit type]
+      - name: reason
+        expr: REASON
+        data_type: STRING
+    time_dimensions:
+      - name: encounter_date
+        expr: START_DATE
+        data_type: DATE
+    measures:
+      - name: encounter_count
+        expr: COUNT(DISTINCT NODE_ID)
+        data_type: NUMBER
+        synonyms: [visit count, number of encounters]
+
+  - name: diagnoses
+    description: Diagnoses (ICD-10).
+    base_table:
+      database: HCLS_ONTOLOGY_DB
+      schema: PATIENT360_KG
+      table: V_DIAGNOSIS
+    primary_key:
+      columns: [NODE_ID]
+    dimensions:
+      - name: diagnosis_id
+        expr: NODE_ID
+        data_type: STRING
+      - name: icd10_code
+        expr: ICD10_CODE
+        data_type: STRING
+      - name: description
+        expr: DESCRIPTION
+        data_type: STRING
+      - name: status
+        expr: STATUS
+        data_type: STRING
+    time_dimensions:
+      - name: diagnosis_date
+        expr: DIAGNOSIS_DATE
+        data_type: DATE
+    measures:
+      - name: diagnosis_count
+        expr: COUNT(DISTINCT NODE_ID)
+        data_type: NUMBER
+
+  - name: medications
+    description: Prescribed medications.
+    base_table:
+      database: HCLS_ONTOLOGY_DB
+      schema: PATIENT360_KG
+      table: V_MEDICATION
+    primary_key:
+      columns: [NODE_ID]
+    dimensions:
+      - name: medication_id
+        expr: NODE_ID
+        data_type: STRING
+      - name: name
+        expr: NAME
+        data_type: STRING
+      - name: rxnorm_code
+        expr: RXNORM_CODE
+        data_type: STRING
+      - name: dose
+        expr: DOSE
+        data_type: STRING
+      - name: route
+        expr: ROUTE
+        data_type: STRING
+    time_dimensions:
+      - name: start_date
+        expr: START_DATE
+        data_type: DATE
+
+  - name: lab_results
+    description: Laboratory results (LOINC).
+    base_table:
+      database: HCLS_ONTOLOGY_DB
+      schema: PATIENT360_KG
+      table: V_LAB_RESULT
+    primary_key:
+      columns: [NODE_ID]
+    dimensions:
+      - name: lab_id
+        expr: NODE_ID
+        data_type: STRING
+      - name: loinc_code
+        expr: LOINC_CODE
+        data_type: STRING
+      - name: name
+        expr: NAME
+        data_type: STRING
+      - name: abnormal_flag
+        expr: ABNORMAL_FLAG
+        data_type: STRING
+    time_dimensions:
+      - name: result_date
+        expr: RESULT_DATE
+        data_type: DATE
+    facts:
+      - name: value
+        expr: VALUE
+        data_type: NUMBER
+
+  - name: has_encounter
+    description: Patient has Encounter relationship.
+    base_table:
+      database: HCLS_ONTOLOGY_DB
+      schema: PATIENT360_KG
+      table: V_HAS_ENCOUNTER
+    primary_key:
+      columns: [EDGE_ID]
+    dimensions:
+      - name: patient_id
+        expr: PATIENT_ID
+        data_type: STRING
+      - name: encounter_id
+        expr: ENCOUNTER_ID
+        data_type: STRING
+
+  - name: diagnosed_with
+    description: Encounter resulted in Diagnosis.
+    base_table:
+      database: HCLS_ONTOLOGY_DB
+      schema: PATIENT360_KG
+      table: V_DIAGNOSED_WITH
+    primary_key:
+      columns: [EDGE_ID]
+    dimensions:
+      - name: encounter_id
+        expr: ENCOUNTER_ID
+        data_type: STRING
+      - name: diagnosis_id
+        expr: DIAGNOSIS_ID
+        data_type: STRING
+      - name: is_primary
+        expr: IS_PRIMARY
+        data_type: BOOLEAN
+
+  - name: prescribed
+    description: Patient was prescribed Medication.
+    base_table:
+      database: HCLS_ONTOLOGY_DB
+      schema: PATIENT360_KG
+      table: V_PRESCRIBED
+    primary_key:
+      columns: [EDGE_ID]
+    dimensions:
+      - name: patient_id
+        expr: PATIENT_ID
+        data_type: STRING
+      - name: medication_id
+        expr: MEDICATION_ID
+        data_type: STRING
+
+relationships:
+  - name: patient_to_encounter
+    left_table: patients
+    right_table: has_encounter
+    relationship_columns:
+      - left_column: patient_id
+        right_column: patient_id
+    join_type: left_outer
+    relationship_type: one_to_many
+
+  - name: encounter_to_link
+    left_table: encounters
+    right_table: has_encounter
+    relationship_columns:
+      - left_column: encounter_id
+        right_column: encounter_id
+    join_type: left_outer
+    relationship_type: one_to_one
+
+  - name: encounter_to_diagnosis_link
+    left_table: encounters
+    right_table: diagnosed_with
+    relationship_columns:
+      - left_column: encounter_id
+        right_column: encounter_id
+    join_type: left_outer
+    relationship_type: one_to_many
+
+  - name: diagnosis_to_link
+    left_table: diagnoses
+    right_table: diagnosed_with
+    relationship_columns:
+      - left_column: diagnosis_id
+        right_column: diagnosis_id
+    join_type: left_outer
+    relationship_type: one_to_one
+
+  - name: patient_to_medication_link
+    left_table: patients
+    right_table: prescribed
+    relationship_columns:
+      - left_column: patient_id
+        right_column: patient_id
+    join_type: left_outer
+    relationship_type: one_to_many
+
+  - name: medication_to_link
+    left_table: medications
+    right_table: prescribed
+    relationship_columns:
+      - left_column: medication_id
+        right_column: medication_id
+    join_type: left_outer
+    relationship_type: one_to_one
+
+verified_queries:
+  - name: encounters_per_patient
+    question: How many encounters has each patient had?
+    sql: |
+      SELECT p.NAME, COUNT(DISTINCT he.ENCOUNTER_ID) AS encounter_count
+      FROM HCLS_ONTOLOGY_DB.PATIENT360_KG.V_PATIENT p
+      LEFT JOIN HCLS_ONTOLOGY_DB.PATIENT360_KG.V_HAS_ENCOUNTER he ON p.NODE_ID = he.PATIENT_ID
+      GROUP BY p.NAME
+      ORDER BY encounter_count DESC
+
+  - name: top_diagnoses
+    question: What are the most common diagnoses?
+    sql: |
+      SELECT d.ICD10_CODE, d.DESCRIPTION, COUNT(*) AS n
+      FROM HCLS_ONTOLOGY_DB.PATIENT360_KG.V_DIAGNOSIS d
+      GROUP BY d.ICD10_CODE, d.DESCRIPTION
+      ORDER BY n DESC
+      LIMIT 10

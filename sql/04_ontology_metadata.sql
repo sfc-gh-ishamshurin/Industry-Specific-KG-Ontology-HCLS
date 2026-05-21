@@ -1,0 +1,98 @@
+-- 04_ontology_metadata.sql
+-- Layer 2: ontology metadata tables.
+
+USE DATABASE HCLS_ONTOLOGY_DB;
+USE SCHEMA PATIENT360_KG;
+
+-- Class definitions: abstract + concrete entity types.
+CREATE OR REPLACE TABLE ONT_CLASS (
+    CLASS_ID         STRING       NOT NULL,
+    CLASS_NAME       STRING       NOT NULL,
+    PARENT_CLASS_ID  STRING,
+    IS_ABSTRACT      BOOLEAN      DEFAULT FALSE,
+    NODE_TYPE        STRING,                          -- maps to KG_NODE.NODE_TYPE for concrete classes
+    DESCRIPTION      STRING,
+    ONTOLOGY_IRI     STRING,                          -- e.g. http://snomed.info/id/116154003
+    STATUS           STRING       DEFAULT 'ACTIVE',
+    CREATED_AT       TIMESTAMP_NTZ DEFAULT CURRENT_TIMESTAMP(),
+    CONSTRAINT PK_ONT_CLASS PRIMARY KEY (CLASS_ID)
+)
+COMMENT = 'Ontology class hierarchy (abstract + concrete).';
+
+-- Relation type definitions.
+CREATE OR REPLACE TABLE ONT_RELATION_DEF (
+    RELATION_ID         STRING NOT NULL,
+    RELATION_NAME       STRING NOT NULL,
+    EDGE_TYPE           STRING,                       -- maps to KG_EDGE.EDGE_TYPE
+    SRC_CLASS_ID        STRING NOT NULL,
+    DST_CLASS_ID        STRING NOT NULL,
+    INVERSE_RELATION_ID STRING,                       -- self-FK to define inverse
+    IS_SYMMETRIC        BOOLEAN DEFAULT FALSE,
+    DESCRIPTION         STRING,
+    STATUS              STRING DEFAULT 'ACTIVE',
+    CREATED_AT          TIMESTAMP_NTZ DEFAULT CURRENT_TIMESTAMP(),
+    CONSTRAINT PK_ONT_RELATION_DEF PRIMARY KEY (RELATION_ID)
+)
+COMMENT = 'Relation/edge type definitions and inverses.';
+
+-- Property definitions (attributes available on a class).
+CREATE OR REPLACE TABLE ONT_PROPERTY (
+    PROPERTY_ID    STRING NOT NULL,
+    CLASS_ID       STRING NOT NULL,
+    PROPERTY_NAME  STRING NOT NULL,
+    DATA_TYPE      STRING NOT NULL,                   -- STRING / NUMBER / DATE / BOOLEAN / VARIANT
+    IS_REQUIRED    BOOLEAN DEFAULT FALSE,
+    DESCRIPTION    STRING,
+    CREATED_AT     TIMESTAMP_NTZ DEFAULT CURRENT_TIMESTAMP(),
+    CONSTRAINT PK_ONT_PROPERTY PRIMARY KEY (PROPERTY_ID)
+)
+COMMENT = 'Property definitions per ontology class.';
+
+-- Permission grants per role per class.
+CREATE OR REPLACE TABLE ONT_PERMISSION (
+    PERMISSION_ID  STRING NOT NULL,
+    ROLE_NAME      STRING NOT NULL,
+    CLASS_ID       STRING NOT NULL,
+    CAN_READ       BOOLEAN DEFAULT TRUE,
+    CAN_WRITE      BOOLEAN DEFAULT FALSE,
+    CAN_DELETE     BOOLEAN DEFAULT FALSE,
+    CREATED_AT     TIMESTAMP_NTZ DEFAULT CURRENT_TIMESTAMP(),
+    CONSTRAINT PK_ONT_PERMISSION PRIMARY KEY (PERMISSION_ID)
+)
+COMMENT = 'Per-role permissions over ontology classes.';
+
+-- Roles.
+CREATE OR REPLACE TABLE ONT_ROLE (
+    ROLE_ID      STRING NOT NULL,
+    ROLE_NAME    STRING NOT NULL,
+    DESCRIPTION  STRING,
+    CREATED_AT   TIMESTAMP_NTZ DEFAULT CURRENT_TIMESTAMP(),
+    CONSTRAINT PK_ONT_ROLE PRIMARY KEY (ROLE_ID)
+)
+COMMENT = 'Logical roles used by ONT_PERMISSION.';
+
+-- Inference rules (declarative).
+CREATE OR REPLACE TABLE ONT_RULE (
+    RULE_ID       STRING NOT NULL,
+    RULE_NAME     STRING NOT NULL,
+    RULE_TYPE     STRING NOT NULL,                    -- INVERSE / SUBCLASS / TRANSITIVE / DOMAIN
+    DEFINITION    VARIANT NOT NULL,
+    DESCRIPTION   STRING,
+    STATUS        STRING DEFAULT 'ACTIVE',
+    CREATED_AT    TIMESTAMP_NTZ DEFAULT CURRENT_TIMESTAMP(),
+    CONSTRAINT PK_ONT_RULE PRIMARY KEY (RULE_ID)
+)
+COMMENT = 'Declarative ontology inference rules.';
+
+-- Resolved (materialized) abstract->concrete relationship rows.
+CREATE OR REPLACE TABLE REL_RESOLVED (
+    RELATION_ID  STRING NOT NULL,
+    SRC_ID       STRING NOT NULL,
+    DST_ID       STRING NOT NULL,
+    SRC_CLASS    STRING,
+    DST_CLASS    STRING,
+    PROPERTIES   VARIANT,
+    INFERRED     BOOLEAN DEFAULT FALSE,
+    CREATED_AT   TIMESTAMP_NTZ DEFAULT CURRENT_TIMESTAMP()
+)
+COMMENT = 'Materialized concrete + inferred relationships.';

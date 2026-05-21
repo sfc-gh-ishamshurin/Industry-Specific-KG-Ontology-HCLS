@@ -1,0 +1,158 @@
+name: patient360_ontology_model
+description: |
+  Abstract / polymorphic Patient 360 model. Built on top of the auto-generated
+  VW_ONT_* views so questions can reason across concrete subtypes — e.g.
+  "all people connected to this patient" spans Patient + Provider, and
+  "all clinical events" spans Encounter + Diagnosis + Procedure + LabResult.
+
+tables:
+  - name: persons
+    description: Abstract Person — Patient ∪ Provider.
+    base_table:
+      database: HCLS_ONTOLOGY_DB
+      schema: PATIENT360_KG
+      table: VW_ONT_PERSON
+    primary_key:
+      columns: [NODE_ID]
+    dimensions:
+      - name: person_id
+        expr: NODE_ID
+        data_type: STRING
+        synonyms: [person, person identifier]
+      - name: subtype
+        expr: SUBTYPE
+        data_type: STRING
+        synonyms: [type, person type]
+        description: PATIENT or PROVIDER.
+      - name: name
+        expr: NAME
+        data_type: STRING
+    measures:
+      - name: person_count
+        expr: COUNT(DISTINCT NODE_ID)
+        data_type: NUMBER
+
+  - name: clinical_events
+    description: Abstract ClinicalEvent — Encounter ∪ Diagnosis ∪ Procedure ∪ LabResult.
+    base_table:
+      database: HCLS_ONTOLOGY_DB
+      schema: PATIENT360_KG
+      table: VW_ONT_CLINICAL_EVENT
+    primary_key:
+      columns: [NODE_ID]
+    dimensions:
+      - name: event_id
+        expr: NODE_ID
+        data_type: STRING
+      - name: subtype
+        expr: SUBTYPE
+        data_type: STRING
+        synonyms: [event type, clinical event type]
+        description: ENCOUNTER, DIAGNOSIS, PROCEDURE, or LAB_RESULT.
+      - name: name
+        expr: NAME
+        data_type: STRING
+    time_dimensions:
+      - name: event_date
+        expr: EVENT_DATE
+        data_type: DATE
+    measures:
+      - name: event_count
+        expr: COUNT(DISTINCT NODE_ID)
+        data_type: NUMBER
+
+  - name: therapeutics
+    description: Abstract Therapeutic — currently Medication.
+    base_table:
+      database: HCLS_ONTOLOGY_DB
+      schema: PATIENT360_KG
+      table: VW_ONT_THERAPEUTIC
+    primary_key:
+      columns: [NODE_ID]
+    dimensions:
+      - name: therapeutic_id
+        expr: NODE_ID
+        data_type: STRING
+      - name: subtype
+        expr: SUBTYPE
+        data_type: STRING
+      - name: name
+        expr: NAME
+        data_type: STRING
+
+  - name: organizations
+    description: Abstract Organization — currently HealthcareOrg.
+    base_table:
+      database: HCLS_ONTOLOGY_DB
+      schema: PATIENT360_KG
+      table: VW_ONT_ORGANIZATION
+    primary_key:
+      columns: [NODE_ID]
+    dimensions:
+      - name: org_id
+        expr: NODE_ID
+        data_type: STRING
+      - name: subtype
+        expr: SUBTYPE
+        data_type: STRING
+      - name: name
+        expr: NAME
+        data_type: STRING
+
+  - name: involves
+    description: Abstract relation — any Person involved in a ClinicalEvent.
+    base_table:
+      database: HCLS_ONTOLOGY_DB
+      schema: PATIENT360_KG
+      table: VW_ONT_INVOLVES
+    primary_key:
+      columns: [EDGE_ID]
+    dimensions:
+      - name: subtype
+        expr: SUBTYPE
+        data_type: STRING
+      - name: src_id
+        expr: SRC_ID
+        data_type: STRING
+      - name: dst_id
+        expr: DST_ID
+        data_type: STRING
+    time_dimensions:
+      - name: start_date
+        expr: START_DATE
+        data_type: DATE
+
+relationships:
+  - name: person_involves
+    left_table: persons
+    right_table: involves
+    relationship_columns:
+      - left_column: person_id
+        right_column: src_id
+    join_type: left_outer
+    relationship_type: one_to_many
+
+  - name: event_involves
+    left_table: clinical_events
+    right_table: involves
+    relationship_columns:
+      - left_column: event_id
+        right_column: dst_id
+    join_type: left_outer
+    relationship_type: one_to_many
+
+verified_queries:
+  - name: clinical_events_by_subtype
+    question: How many clinical events of each type are there?
+    sql: |
+      SELECT SUBTYPE, COUNT(*) AS n
+      FROM HCLS_ONTOLOGY_DB.PATIENT360_KG.VW_ONT_CLINICAL_EVENT
+      GROUP BY SUBTYPE
+      ORDER BY n DESC
+
+  - name: persons_breakdown
+    question: How many persons by subtype?
+    sql: |
+      SELECT SUBTYPE, COUNT(*) AS n
+      FROM HCLS_ONTOLOGY_DB.PATIENT360_KG.VW_ONT_PERSON
+      GROUP BY SUBTYPE

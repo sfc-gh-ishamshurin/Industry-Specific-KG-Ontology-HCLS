@@ -1,0 +1,188 @@
+name: patient360_governance_model
+description: |
+  Metadata + governance Patient 360 model — introspect the ontology itself.
+  Use this for questions like "what classes exist?", "what relations does
+  Encounter have?", "what can role ANALYST read?".
+
+tables:
+  - name: classes
+    description: Ontology class hierarchy.
+    base_table:
+      database: HCLS_ONTOLOGY_DB
+      schema: PATIENT360_KG
+      table: ONT_CLASS
+    primary_key:
+      columns: [CLASS_ID]
+    dimensions:
+      - name: class_id
+        expr: CLASS_ID
+        data_type: STRING
+      - name: class_name
+        expr: CLASS_NAME
+        data_type: STRING
+      - name: parent_class_id
+        expr: PARENT_CLASS_ID
+        data_type: STRING
+      - name: is_abstract
+        expr: IS_ABSTRACT
+        data_type: BOOLEAN
+      - name: node_type
+        expr: NODE_TYPE
+        data_type: STRING
+        description: Maps an ontology class to its KG_NODE.NODE_TYPE.
+      - name: ontology_iri
+        expr: ONTOLOGY_IRI
+        data_type: STRING
+      - name: status
+        expr: STATUS
+        data_type: STRING
+
+  - name: relation_defs
+    description: Ontology relation definitions.
+    base_table:
+      database: HCLS_ONTOLOGY_DB
+      schema: PATIENT360_KG
+      table: ONT_RELATION_DEF
+    primary_key:
+      columns: [RELATION_ID]
+    dimensions:
+      - name: relation_id
+        expr: RELATION_ID
+        data_type: STRING
+      - name: relation_name
+        expr: RELATION_NAME
+        data_type: STRING
+      - name: edge_type
+        expr: EDGE_TYPE
+        data_type: STRING
+      - name: src_class_id
+        expr: SRC_CLASS_ID
+        data_type: STRING
+      - name: dst_class_id
+        expr: DST_CLASS_ID
+        data_type: STRING
+      - name: inverse_relation_id
+        expr: INVERSE_RELATION_ID
+        data_type: STRING
+      - name: status
+        expr: STATUS
+        data_type: STRING
+
+  - name: properties
+    description: Per-class properties.
+    base_table:
+      database: HCLS_ONTOLOGY_DB
+      schema: PATIENT360_KG
+      table: ONT_PROPERTY
+    primary_key:
+      columns: [PROPERTY_ID]
+    dimensions:
+      - name: property_id
+        expr: PROPERTY_ID
+        data_type: STRING
+      - name: class_id
+        expr: CLASS_ID
+        data_type: STRING
+      - name: property_name
+        expr: PROPERTY_NAME
+        data_type: STRING
+      - name: data_type
+        expr: DATA_TYPE
+        data_type: STRING
+      - name: is_required
+        expr: IS_REQUIRED
+        data_type: BOOLEAN
+
+  - name: permissions
+    description: Role-based ontology permissions.
+    base_table:
+      database: HCLS_ONTOLOGY_DB
+      schema: PATIENT360_KG
+      table: ONT_PERMISSION
+    primary_key:
+      columns: [PERMISSION_ID]
+    dimensions:
+      - name: permission_id
+        expr: PERMISSION_ID
+        data_type: STRING
+      - name: role_name
+        expr: ROLE_NAME
+        data_type: STRING
+      - name: class_id
+        expr: CLASS_ID
+        data_type: STRING
+      - name: can_read
+        expr: CAN_READ
+        data_type: BOOLEAN
+      - name: can_write
+        expr: CAN_WRITE
+        data_type: BOOLEAN
+      - name: can_delete
+        expr: CAN_DELETE
+        data_type: BOOLEAN
+
+  - name: rules
+    description: Declarative inference rules.
+    base_table:
+      database: HCLS_ONTOLOGY_DB
+      schema: PATIENT360_KG
+      table: ONT_RULE
+    primary_key:
+      columns: [RULE_ID]
+    dimensions:
+      - name: rule_id
+        expr: RULE_ID
+        data_type: STRING
+      - name: rule_name
+        expr: RULE_NAME
+        data_type: STRING
+      - name: rule_type
+        expr: RULE_TYPE
+        data_type: STRING
+      - name: status
+        expr: STATUS
+        data_type: STRING
+
+relationships:
+  - name: class_to_property
+    left_table: classes
+    right_table: properties
+    relationship_columns:
+      - left_column: class_id
+        right_column: class_id
+    join_type: left_outer
+    relationship_type: one_to_many
+
+  - name: class_to_permission
+    left_table: classes
+    right_table: permissions
+    relationship_columns:
+      - left_column: class_id
+        right_column: class_id
+    join_type: left_outer
+    relationship_type: one_to_many
+
+  - name: src_class_to_relation
+    left_table: classes
+    right_table: relation_defs
+    relationship_columns:
+      - left_column: class_id
+        right_column: src_class_id
+    join_type: left_outer
+    relationship_type: one_to_many
+
+verified_queries:
+  - name: list_concrete_classes
+    question: What concrete classes are defined?
+    sql: |
+      SELECT CLASS_NAME, NODE_TYPE
+      FROM HCLS_ONTOLOGY_DB.PATIENT360_KG.ONT_CLASS
+      WHERE IS_ABSTRACT = FALSE AND STATUS = 'ACTIVE'
+
+  - name: analyst_permissions
+    question: What can role ANALYST read?
+    sql: |
+      SELECT c.CLASS_NAME, p.CAN_READ, p.CAN_WRITE
+      FROM HCLS_ONTOLOGY_DB.PATIENT360_KG.ONT_PERMISSION p
+      JOIN HCLS_ONTOLOGY_DB.PATIENT360_KG.ONT_CLASS c ON p.CLASS_ID = c.CLASS_ID
+      WHERE p.ROLE_NAME = 'ANALYST'
